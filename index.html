@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Remix: 3D Concept Car</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; outline: none !important; }
+    html { scroll-behavior: auto; }
+    body { background: #ffffff; color: #1a1a1a; font-family: 'Inter', sans-serif; overflow-x: hidden; }
+
+    #scroll-container { position: relative; width: 100%; }
+    #canvas-wrapper {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100vh; z-index: 1;
+      pointer-events: none;
+    }
+    canvas { display: block; outline: none !important; }
+
+    /* ── Top Navigation ── */
+    #top-nav {
+      position: fixed; top: 0; left: 0; width: 100%; z-index: 1500;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 40px; height: 60px;
+      background: rgba(255,255,255,0.85);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid rgba(0,0,0,0.04);
+      transition: transform 0.3s ease, box-shadow 0.3s ease;
+    }
+    #top-nav.scrolled { box-shadow: 0 1px 12px rgba(0,0,0,0.04); }
+    .nav-logo {
+      font-size: 16px; font-weight: 700; letter-spacing: -0.5px;
+      color: rgba(0,0,0,0.85); cursor: pointer; display: flex; align-items: center; gap: 8px;
+    }
+    .nav-logo-mark {
+      width: 24px; height: 24px; border-radius: 6px; background: rgba(0,0,0,0.85);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 700; color: #fff; letter-spacing: 0;
+    }
+    .nav-links { display: flex; align-items: center; gap: 32px; list-style: none; }
+    .nav-links a {
+      font-size: 12px; font-weight: 500; letter-spacing: 0.5px; color: rgba(0,0,0,0.4);
+      text-decoration: none; cursor: pointer; transition: color 0.2s; position: relative;
+      text-transform: uppercase;
+    }
+    .nav-links a:hover, .nav-links a.active { color: rgba(0,0,0,0.85); }
+    .nav-links a::after {
+      content: ''; position: absolute; bottom: -4px; left: 0; width: 0; height: 1px;
+      background: rgba(0,0,0,0.6); transition: width 0.2s;
+    }
+    .nav-links a:hover::after, .nav-links a.active::after { width: 100%; }
+    .nav-actions { display: flex; align-items: center; gap: 16px; }
+    .nav-reserve-btn {
+      padding: 8px 20px; border-radius: 4px; border: none;
+      background: rgba(0,0,0,0.85); color: #fff;
+      font-family: 'Inter', sans-serif; font-size: 11px;
+      font-weight: 600; letter-spacing: 1px; text-transform: uppercase;
+      cursor: pointer; transition: all 0.2s;
+    }
+    .nav-reserve-btn:hover { background: rgba(0,0,0,0.7); }
+    .nav-hamburger { display: none; cursor: pointer; flex-direction: column; gap: 4px; padding: 4px; }
+    .nav-hamburger span { display: block; width: 18px; height: 1.5px; background: rgba(0,0,0,0.6); transition: all 0.3s; }
+
+    /* ── Progress bar ── */
+    #progress-bar {
+      position: fixed; top: 60px; left: 0; height: 2px; width: 0%;
+      background: linear-gradient(90deg, rgba(0,0,0,0.05), rgba(0,0,0,0.25));
+      z-index: 1501; transition: width 0.08s linear;
+    }
+
+    /* ── Scroll nav dots ── */
+    #scroll-nav {
+      position: fixed; right: 20px; top: 50%; transform: translateY(-50%);
+      z-index: 1000; display: flex; flex-direction: column; gap: 14px;
+    }
+    .nav-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      border: 1px solid rgba(0,0,0,0.15); background: transparent;
+      cursor: pointer; transition: all 0.3s ease;
+    }
+    .nav-dot.active { background: rgba(0,0,0,0.7); border-color: rgba(0,0,0,0.7); transform: scale(1.3); }
+    .nav-dot:hover { border-color: rgba(0,0,0,0.4); }
+
+    /* ── Content sections ── */
+    .content-section {
+      position: relative; z-index: 2; min-height: 100vh;
+      display: flex; align-items: center; pointer-events: none;
+      opacity: 0; transform: translateY(40px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .content-section.visible { opacity: 1; transform: translateY(0); }
+    .content-section .inner {
+      padding: 40px 48px; max-width: 500px; pointer-events: auto;
+      background: rgba(255,255,255,0.8); backdrop-filter: blur(20px);
+      border-radius: 10px; margin: 20px;
+    }
+    .content-section:nth-child(odd) { justify-content: flex-start; padding-left: 80px; }
+    .content-section:nth-child(even) { justify-content: flex-end; padding-right: 80px; }
+
+    .section-tag {
+      font-size: 9px; font-weight: 600; letter-spacing: 3px;
+      text-transform: uppercase; color: rgba(0,0,0,0.25); margin-bottom: 12px;
+    }
+    .section-title {
+      font-size: 36px; font-weight: 700; line-height: 1.1;
+      letter-spacing: -1px; margin-bottom: 14px; color: rgba(0,0,0,0.85);
+    }
+    .section-desc {
+      font-size: 14px; font-weight: 300; line-height: 1.7;
+      color: rgba(0,0,0,0.4); margin-bottom: 20px;
+    }
+    .section-stat { display: inline-flex; gap: 32px; }
+    .stat-item { display: flex; flex-direction: column; }
+    .stat-value { font-size: 24px; font-weight: 600; color: rgba(0,0,0,0.75); letter-spacing: -0.5px; }
+    .stat-label { font-size: 9px; font-weight: 500; letter-spacing: 2px; text-transform: uppercase; color: rgba(0,0,0,0.2); margin-top: 3px; }
+
+    /* ── Hero section ── */
+    .hero-section {
+      position: relative; z-index: 2; height: 100vh;
+      display: flex; flex-direction: column; justify-content: flex-end;
+      padding: 80px; padding-left: 80px; pointer-events: none; opacity: 1;
+      transition: opacity 0.5s ease; padding-top: 120px;
+    }
+    .hero-section.faded { opacity: 0; }
+    .hero-tag { font-size: 10px; font-weight: 600; letter-spacing: 4px; text-transform: uppercase; color: rgba(0,0,0,0.25); margin-bottom: 16px; }
+    .hero-title { font-size: 56px; font-weight: 700; line-height: 1.05; letter-spacing: -2px; color: rgba(0,0,0,0.88); margin-bottom: 14px; }
+    .hero-sub { font-size: 15px; font-weight: 300; color: rgba(0,0,0,0.3); max-width: 380px; line-height: 1.6; }
+    .scroll-cue { margin-top: 40px; display: flex; align-items: center; gap: 10px; font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: rgba(0,0,0,0.2); pointer-events: auto; cursor: default; }
+    .scroll-cue-line { width: 32px; height: 1px; background: rgba(0,0,0,0.15); }
+
+    /* ── Customize Section ── */
+    .customize-section {
+      position: relative; z-index: 2; min-height: 100vh;
+      display: flex; align-items: center; justify-content: flex-end;
+      padding-right: 80px;
+      pointer-events: none;
+      opacity: 0; transform: translateY(40px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .customize-section.visible { opacity: 1; transform: translateY(0); }
+    .customize-inner {
+      pointer-events: auto;
+      background: rgba(255,255,255,0.85); backdrop-filter: blur(20px);
+      border-radius: 10px; margin: 20px; padding: 40px 48px;
+      max-width: 460px;
+    }
+    .customize-tag {
+      font-size: 9px; font-weight: 600; letter-spacing: 3px;
+      text-transform: uppercase; color: rgba(0,0,0,0.25); margin-bottom: 12px;
+    }
+    .customize-title {
+      font-size: 36px; font-weight: 700; line-height: 1.1;
+      letter-spacing: -1px; margin-bottom: 10px; color: rgba(0,0,0,0.85);
+    }
+    .customize-desc {
+      font-size: 14px; font-weight: 300; line-height: 1.7;
+      color: rgba(0,0,0,0.35); margin-bottom: 28px;
+    }
+    .customize-group-label {
+      font-size: 9px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase;
+      color: rgba(0,0,0,0.2); margin-bottom: 14px;
+    }
+    .customize-colors {
+      display: flex; gap: 24px; margin-bottom: 32px;
+    }
+    .cust-color {
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      cursor: pointer; padding: 10px 16px; border-radius: 8px;
+      border: 1.5px solid transparent; transition: all 0.25s; background: transparent;
+    }
+    .cust-color:hover { background: rgba(0,0,0,0.02); }
+    .cust-color.active { border-color: rgba(0,0,0,0.12); background: rgba(0,0,0,0.02); }
+    .cust-color-swatch {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 1.5px solid rgba(0,0,0,0.06); transition: transform 0.2s, box-shadow 0.2s;
+    }
+    .cust-color:hover .cust-color-swatch { transform: scale(1.08); }
+    .cust-color.active .cust-color-swatch { box-shadow: 0 0 0 2px rgba(0,0,0,0.15); }
+    .cust-color-name {
+      font-size: 9px; font-weight: 500; color: rgba(0,0,0,0.3);
+      letter-spacing: 0.3px; white-space: nowrap;
+    }
+    .customize-divider { height: 1px; background: rgba(0,0,0,0.04); margin: 0 0 24px 0; }
+    .finish-row {
+      display: flex; align-items: center; gap: 16px;
+    }
+    .finish-label {
+      font-size: 11px; font-weight: 500; color: rgba(0,0,0,0.35);
+      width: 80px; flex-shrink: 0;
+    }
+    .finish-slider {
+      flex: 1; accent-color: rgba(0,0,0,0.35); height: 2px; cursor: pointer;
+      -webkit-appearance: none; appearance: none; background: rgba(0,0,0,0.08);
+      border-radius: 2px;
+    }
+    .finish-slider::-webkit-slider-thumb {
+      -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%;
+      background: rgba(0,0,0,0.7); cursor: pointer; border: 2px solid #fff;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.15);
+    }
+    .finish-val {
+      width: 36px; text-align: right; font-size: 11px; color: rgba(0,0,0,0.25);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ── CTA section ── */
+    .cta-section {
+      position: relative; z-index: 2; height: 100vh;
+      display: flex; flex-direction: column; align-items: center;
+      justify-content: center; padding: 0 60px;
+      text-align: center; pointer-events: none;
+      opacity: 0; transform: translateY(30px);
+      transition: opacity 0.6s ease, transform 0.6s ease;
+    }
+    .cta-section.visible { opacity: 1; transform: translateY(0); }
+    .cta-section { padding: 0 80px; }
+    .cta-title { font-size: 42px; font-weight: 700; letter-spacing: -1.5px; color: rgba(0,0,0,0.85); margin-bottom: 12px; }
+    .cta-sub { font-size: 14px; font-weight: 300; color: rgba(0,0,0,0.3); margin-bottom: 32px; max-width: 380px; line-height: 1.6; }
+    .cta-btn {
+      pointer-events: auto; padding: 12px 36px;
+      border: 1px solid rgba(0,0,0,0.12); background: rgba(0,0,0,0.04);
+      color: rgba(0,0,0,0.7); font-family: 'Inter', sans-serif;
+      font-size: 11px; font-weight: 500; letter-spacing: 2px;
+      text-transform: uppercase; border-radius: 4px; cursor: pointer;
+      transition: all 0.3s ease;
+    }
+    .cta-btn:hover { background: rgba(0,0,0,0.1); border-color: rgba(0,0,0,0.3); }
+
+    /* ── Footer ── */
+    .site-footer {
+      position: relative; z-index: 10;
+      background: #f5f5f5; color: rgba(0,0,0,0.5);
+      padding: 80px 60px 40px; font-size: 13px;
+      border-top: 1px solid rgba(0,0,0,0.06);
+    }
+    .footer-grid {
+      display: grid; grid-template-columns: 2fr 1fr 1fr 1fr;
+      gap: 60px; max-width: 1200px; margin: 0 auto 60px;
+    }
+    .footer-brand-name {
+      font-size: 18px; font-weight: 700; color: rgba(0,0,0,0.85);
+      letter-spacing: -0.5px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px;
+    }
+    .footer-brand-mark {
+      width: 28px; height: 28px; border-radius: 6px; background: rgba(0,0,0,0.85);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; font-weight: 700; color: #fff;
+    }
+    .footer-brand-desc {
+      font-size: 13px; line-height: 1.7; color: rgba(0,0,0,0.3);
+      max-width: 280px;
+    }
+    .footer-col-title {
+      font-size: 10px; font-weight: 600; letter-spacing: 2px;
+      text-transform: uppercase; color: rgba(0,0,0,0.25);
+      margin-bottom: 20px;
+    }
+    .footer-col ul { list-style: none; }
+    .footer-col ul li { margin-bottom: 12px; }
+    .footer-col ul li a {
+      color: rgba(0,0,0,0.35); text-decoration: none;
+      font-size: 13px; transition: color 0.2s;
+    }
+    .footer-col ul li a:hover { color: rgba(0,0,0,0.7); }
+    .footer-divider {
+      height: 1px; background: rgba(0,0,0,0.06);
+      max-width: 1200px; margin: 0 auto 30px;
+    }
+    .footer-bottom {
+      display: flex; align-items: center; justify-content: space-between;
+      max-width: 1200px; margin: 0 auto;
+    }
+    .footer-copy {
+      font-size: 11px; color: rgba(0,0,0,0.2); letter-spacing: 0.3px;
+    }
+    .footer-legal {
+      display: flex; gap: 24px;
+    }
+    .footer-legal a {
+      font-size: 11px; color: rgba(0,0,0,0.2);
+      text-decoration: none; transition: color 0.2s;
+    }
+    .footer-legal a:hover { color: rgba(0,0,0,0.5); }
+
+    /* ── Hint ── */
+    #hint {
+      position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+      background: rgba(255,255,255,0.85); border: 1px solid rgba(0,0,0,0.06);
+      border-radius: 6px; padding: 8px 18px; font-size: 11px;
+      color: rgba(0,0,0,0.35); letter-spacing: 0.5px; z-index: 1001;
+      backdrop-filter: blur(8px); pointer-events: none; transition: opacity 0.5s ease;
+    }
+
+    /* ── Responsive ── */
+    @media (max-width: 768px) {
+      .nav-links { display: none; }
+      .nav-hamburger { display: flex; }
+      .nav-links.mobile-open {
+        display: flex; flex-direction: column; position: absolute;
+        top: 60px; left: 0; width: 100%; background: rgba(255,255,255,0.98);
+        backdrop-filter: blur(20px); padding: 24px 40px; gap: 20px;
+        border-bottom: 1px solid rgba(0,0,0,0.06);
+      }
+      .content-section .inner { padding: 32px 24px; }
+      .content-section:nth-child(odd) { padding-left: 24px; }
+      .content-section:nth-child(even) { justify-content: flex-start; padding-right: 24px; }
+      .customize-section { padding-right: 24px; }
+      .hero-section { padding: 40px 24px; padding-left: 24px; padding-top: 100px; }
+      .hero-title { font-size: 34px; }
+      .section-title { font-size: 28px; }
+      .customize-inner { padding: 32px 24px; }
+      .customize-title { font-size: 28px; }
+      .customize-colors { gap: 10px; }
+      .cust-color-swatch { width: 36px; height: 36px; }
+      .cta-title { font-size: 34px; }
+      .footer-grid { grid-template-columns: 1fr 1fr; gap: 40px; }
+      .site-footer { padding: 60px 28px 30px; }
+    }
+    @media (max-width: 480px) {
+      .footer-grid { grid-template-columns: 1fr; gap: 32px; }
+    }
+  </style>
+</head>
+<body>
+
+  <nav id="top-nav">
+    <div class="nav-logo" onclick="window.scrollTo({top:0,behavior:'smooth'})">
+      <div class="nav-logo-mark">C</div>
+      Concept
+    </div>
+    <ul class="nav-links" id="nav-links">
+      <li><a href="#sec-hero">Overview</a></li>
+      <li><a href="#sec-design">Design</a></li>
+      <li><a href="#sec-customize">Customize</a></li>
+      <li><a href="#sec-performance">Performance</a></li>
+      <li><a href="#sec-cta">Reserve</a></li>
+    </ul>
+    <div class="nav-actions">
+      <button class="nav-reserve-btn" onclick="document.getElementById('sec-cta').scrollIntoView({behavior:'smooth'})">Reserve</button>
+    </div>
+    <div class="nav-hamburger" id="hamburger">
+      <span></span><span></span><span></span>
+    </div>
+  </nav>
+
+  <div id="progress-bar"></div>
+
+  <nav id="scroll-nav">
+    <div class="nav-dot active" data-index="0"></div>
+    <div class="nav-dot" data-index="1"></div>
+    <div class="nav-dot" data-index="2"></div>
+    <div class="nav-dot" data-index="3"></div>
+    <div class="nav-dot" data-index="4"></div>
+  </nav>
+
+  <div id="scroll-container">
+    <div id="canvas-wrapper"></div>
+
+    <!-- 1. Hero -->
+    <div class="hero-section" id="sec-hero">
+      <div class="hero-tag">Introducing</div>
+      <div class="hero-title">The Future<br/>of Driving</div>
+      <div class="hero-sub">A concept born from aerodynamics, sculpted by light, and engineered for tomorrow.</div>
+      <div class="scroll-cue">
+        <span class="scroll-cue-line"></span>
+        Scroll to explore
+      </div>
+    </div>
+
+    <!-- 2. Design -->
+    <div class="content-section" id="sec-design">
+      <div class="inner">
+        <div class="section-tag">Design Philosophy</div>
+        <div class="section-title">Every Curve<br/>Has Purpose</div>
+        <div class="section-desc">Windswept lines reduce drag to a coefficient of just 0.21, while the sculpted body channels air to cool brakes and battery in perfect harmony.</div>
+        <div class="section-stat">
+          <div class="stat-item"><span class="stat-value">0.21</span><span class="stat-label">Drag Coefficient</span></div>
+          <div class="stat-item"><span class="stat-value">4.9m</span><span class="stat-label">Length</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Customize -->
+    <div class="customize-section" id="sec-customize">
+      <div class="customize-inner">
+        <div class="customize-tag">Make It Yours</div>
+        <div class="customize-title">Choose<br/>Your Color</div>
+        <div class="customize-desc">Select from our curated palette and fine-tune the finish to match your personality.</div>
+
+        <div class="customize-group-label">Body Color</div>
+        <div class="customize-colors" id="cust-colors"></div>
+
+        <div class="customize-divider"></div>
+
+        <div class="customize-group-label">Body Finish</div>
+        <div class="finish-row">
+          <span class="finish-label">Matte → Gloss</span>
+          <input type="range" class="finish-slider" id="finish-slider" min="0" max="100" value="50" />
+          <span class="finish-val" id="finish-val">50</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 4. Performance -->
+    <div class="content-section" id="sec-performance">
+      <div class="inner">
+        <div class="section-tag">Performance</div>
+        <div class="section-title">Silence<br/>Meets Speed</div>
+        <div class="section-desc">Dual electric motors deliver instant torque to all four wheels. Zero to sixty in 2.8 seconds — with nothing but a whisper.</div>
+        <div class="section-stat">
+          <div class="stat-item"><span class="stat-value">2.8s</span><span class="stat-label">0–60 mph</span></div>
+          <div class="stat-item"><span class="stat-value">620hp</span><span class="stat-label">Combined</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5. CTA / Reserve -->
+    <div class="cta-section" id="sec-cta">
+      <div class="cta-title">Be First<br/>in Line</div>
+      <div class="cta-sub">Reserve your place. Production begins 2026.</div>
+      <button class="cta-btn">Reserve Now</button>
+    </div>
+  </div>
+
+  <!-- Footer — outside scroll-container so it sits below the fixed canvas -->
+  <footer class="site-footer">
+    <div class="footer-grid">
+      <div class="footer-brand">
+        <div class="footer-brand-name">
+          <div class="footer-brand-mark">C</div>
+          Concept Motors
+        </div>
+        <div class="footer-brand-desc">
+          Redefining electric mobility through aerodynamic design, sustainable materials, and uncompromising performance.
+        </div>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Vehicle</div>
+        <ul>
+          <li><a href="#">Overview</a></li>
+          <li><a href="#">Design</a></li>
+          <li><a href="#">Performance</a></li>
+          <li><a href="#">Specifications</a></li>
+          <li><a href="#">Compare</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Company</div>
+        <ul>
+          <li><a href="#">About Us</a></li>
+          <li><a href="#">Careers</a></li>
+          <li><a href="#">Newsroom</a></li>
+          <li><a href="#">Sustainability</a></li>
+          <li><a href="#">Investors</a></li>
+        </ul>
+      </div>
+      <div class="footer-col">
+        <div class="footer-col-title">Support</div>
+        <ul>
+          <li><a href="#">Contact</a></li>
+          <li><a href="#">Service Centers</a></li>
+          <li><a href="#">Charging Network</a></li>
+          <li><a href="#">Owners Manual</a></li>
+          <li><a href="#">FAQ</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-divider"></div>
+    <div class="footer-bottom">
+      <div class="footer-copy">© 2025 Concept Motors, Inc. All rights reserved.</div>
+      <div class="footer-legal">
+        <a href="#">Privacy</a>
+        <a href="#">Terms</a>
+        <a href="#">Cookies</a>
+        <a href="#">Accessibility</a>
+      </div>
+    </div>
+  </footer>
+
+  <div id="hint">Scroll to explore &nbsp;·&nbsp; Press <b>S</b> for settings</div>
+
+  <script type="module" src="/index.js"></script>
+</body>
+</html>
